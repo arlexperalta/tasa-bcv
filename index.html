@@ -174,6 +174,19 @@
   }
   .field .clear:active { color: var(--text); }
   .field .clear svg { width: 13px; height: 13px; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .field-head label { margin-bottom: 0; }
+  .copy-btn {
+    appearance: none; border: 0; background: transparent; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--mono); text-transform: uppercase; letter-spacing: .12em;
+    font-size: 10px; color: var(--muted);
+    padding: 3px 6px; margin: -3px -6px -3px 0; border-radius: 6px;
+    transition: color .15s, background .15s;
+  }
+  .copy-btn:active { background: var(--pill); color: var(--text); }
+  .copy-btn.ok { color: #46c66d; }
+  .copy-btn svg { width: 12px; height: 12px; flex: none; }
   .field .sub { font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; color: var(--muted); margin-top: 8px; min-height: 15px; }
 
   /* montos rápidos */
@@ -553,7 +566,13 @@
   </div>
 
   <div class="field">
-    <label for="bs">Bolívares</label>
+    <div class="field-head">
+      <label for="bs">Bolívares</label>
+      <button type="button" class="copy-btn" id="bsCopy" aria-label="Copiar monto en bolívares" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Copiar</span>
+      </button>
+    </div>
     <div class="row">
       <span class="cur">Bs</span>
       <input id="bs" class="amt" inputmode="decimal" placeholder="0,00" aria-label="Monto en bolívares" />
@@ -563,7 +582,13 @@
   </div>
 
   <div class="field">
-    <label for="fx" id="fxLabel">Dólares</label>
+    <div class="field-head">
+      <label for="fx" id="fxLabel">Dólares</label>
+      <button type="button" class="copy-btn" id="fxCopy" aria-label="Copiar monto en moneda extranjera" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Copiar</span>
+      </button>
+    </div>
     <div class="row">
       <span class="cur" id="fxSym">$</span>
       <input id="fx" class="amt" inputmode="decimal" placeholder="0,00" aria-label="Monto en moneda extranjera" />
@@ -700,6 +725,7 @@
     bs: $("bs"), fx: $("fx"), fxSym: $("fxSym"), fxLabel: $("fxLabel"),
     bsSub: $("bsSub"), fxSub: $("fxSub"), refresh: $("refresh"),
     bsClear: $("bsClear"), fxClear: $("fxClear"),
+    bsCopy: $("bsCopy"), fxCopy: $("fxCopy"),
     chips: $("chips"), nextBtn: $("nextBtn"),
     share: $("share"), shareTxt: $("shareTxt"),
     tabs: Array.from(document.querySelectorAll(".switch button")),
@@ -924,7 +950,33 @@
   function updateClears() {
     const empty = !els.bs.value && !els.fx.value;
     els.bsClear.hidden = els.fxClear.hidden = empty;
+    els.bsCopy.hidden = !els.bs.value.trim();
+    els.fxCopy.hidden = !els.fx.value.trim();
     paintChips();
+  }
+
+  const COPY_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const CHECK_ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  const copyTimers = new WeakMap();
+  async function copyAmount(input, btn, campo) {
+    const n = parse(input.value);
+    if (!isFinite(n)) return;
+    // Sin puntos de miles y con coma decimal (ej. 1234,56) para pegar directo en apps bancarias.
+    const val = n.toFixed(2).replace(".", ",");
+    clearTimeout(copyTimers.get(btn));
+    try {
+      await navigator.clipboard.writeText(val);
+      btn.classList.add("ok");
+      btn.innerHTML = CHECK_ICO + "<span>Copiado</span>";
+      medir("copiar_monto", { campo, moneda: cur });
+    } catch {
+      btn.classList.remove("ok");
+      btn.innerHTML = COPY_ICO + "<span>No se pudo</span>";
+    }
+    copyTimers.set(btn, setTimeout(() => {
+      btn.classList.remove("ok");
+      btn.innerHTML = COPY_ICO + "<span>Copiar</span>";
+    }, 1500));
   }
 
   function paintChips() {
@@ -2099,6 +2151,8 @@
   els.fx.addEventListener("input", () => { last = "fx"; fmtLive(els.fx); recompute(); marcarCalculo("teclado"); });
   els.bsClear.addEventListener("click", () => clearAmounts(els.bs));
   els.fxClear.addEventListener("click", () => clearAmounts(els.fx));
+  els.bsCopy.addEventListener("click", () => copyAmount(els.bs, els.bsCopy, "bs"));
+  els.fxCopy.addEventListener("click", () => copyAmount(els.fx, els.fxCopy, "fx"));
   els.refresh.addEventListener("click", () => fetchRates(true));
   els.share.addEventListener("click", doShare);
   els.nextBtn.addEventListener("click", () => {
